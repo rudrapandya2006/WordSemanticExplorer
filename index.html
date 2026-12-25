@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Semantic Similarity Explorer</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { sans: ['DM Sans', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] },
+      colors: {
+        accent: { 50:'#F0FDFA',100:'#CCFBF1',200:'#99F6E4',300:'#5EEAD4',400:'#2DD4BF',500:'#14B8A6',600:'#0D9488',700:'#0F766E',800:'#115E59',900:'#134E4A' },
+        query: '#E11D48',
+      }
+    }
+  }
+}
+</script>
+<style>
+  :root { --accent: #0D9488; --accent-light: #F0FDFA; --query: #E11D48; --bg: #F8FAFC; --card: #FFFFFF; --border: #E2E8F0; --text: #1E293B; --muted: #64748B; }
+  body { background: var(--bg); background-image: radial-gradient(circle, #CBD5E1 0.8px, transparent 0.8px); background-size: 24px 24px; }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+  /* Tab indicator animation */
+  .tab-btn { position: relative; transition: color 0.25s; }
+  .tab-btn::after { content: ''; position: absolute; bottom: -1px; left: 0; right: 0; height: 3px; background: var(--accent); border-radius: 3px 3px 0 0; transform: scaleX(0); transition: transform 0.3s cubic-bezier(0.4,0,0.2,1); }
+  .tab-btn.active { color: var(--accent); font-weight: 600; }
+  .tab-btn.active::after { transform: scaleX(1); }
+  .tab-btn:hover:not(.active) { color: #334155; }
+
+  /* Tab content */
+  .tab-panel { display: none; animation: fadeSlideIn 0.35s ease; }
+  .tab-panel.active { display: block; }
+  @keyframes fadeSlideIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Result card animation */
+  .result-card { animation: cardIn 0.4s ease both; }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+  /* Staggered list items */
+  .result-item { animation: listItemIn 0.35s ease both; }
+  .result-item:nth-child(1) { animation-delay: 0.05s; }
+  .result-item:nth-child(2) { animation-delay: 0.1s; }
+  .result-item:nth-child(3) { animation-delay: 0.15s; }
+  .result-item:nth-child(4) { animation-delay: 0.2s; }
+  .result-item:nth-child(5) { animation-delay: 0.25s; }
+  @keyframes listItemIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
+
+  /* Chip styles */
+  .chip { transition: all 0.2s; cursor: pointer; }
+  .chip:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(13,148,136,0.15); }
+
+  /* Loading spinner */
+  .spinner { width: 24px; height: 24px; border: 3px solid #E2E8F0; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Toast */
+  .toast { animation: toastIn 0.35s ease, toastOut 0.35s ease 3.2s forwards; }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(100%); } to { opacity: 1; transform: translateX(0); } }
+  @keyframes toastOut { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(100%); } }
+
+  /* Progress bar */
+  .score-bar { transition: width 0.6s cubic-bezier(0.4,0,0.2,1); }
+
+  /* Modal overlay */
+  .modal-overlay { transition: opacity 0.3s; }
+  .modal-content { transition: transform 0.3s, opacity 0.3s; }
+  .modal-overlay.hidden { opacity: 0; pointer-events: none; }
+  .modal-overlay.hidden .modal-content { transform: scale(0.95) translateY(10px); opacity: 0; }
+
+  /* Header accent line */
+  .header-line { height: 3px; background: linear-gradient(90deg, var(--accent), #2DD4BF, var(--accent)); background-size: 200% 100%; animation: gradientShift 4s ease infinite; }
+  @keyframes gradientShift { 0%,100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+
+  /* Input focus ring */
+  input:focus, select:focus { outline: none; box-shadow: 0 0 0 3px rgba(13,148,136,0.15); border-color: var(--accent); }
+
+  /* Toggle switch */
+  .toggle-track { width: 44px; height: 24px; border-radius: 12px; background: #CBD5E1; transition: background 0.25s; cursor: pointer; position: relative; }
+  .toggle-track.on { background: var(--accent); }
+  .toggle-thumb { width: 20px; height: 20px; border-radius: 50%; background: white; position: absolute; top: 2px; left: 2px; transition: transform 0.25s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+  .toggle-track.on .toggle-thumb { transform: translateX(20px); }
+
+  /* Equation layout */
+  .eq-field { min-width: 100px; }
+  .eq-op { font-size: 1.5rem; font-weight: 300; color: var(--muted); line-height: 1; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body class="min-h-screen font-sans text-slate-800">
+
+<!-- Toast Container -->
+<div id="toasts" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+<!-- Header -->
+<header class="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-0 z-50">
+  <div class="header-line"></div>
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-accent-600 flex items-center justify-center shadow-md shadow-accent-600/20">
+        <i class="fas fa-project-diagram text-white text-lg"></i>
+      </div>
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Word Semantic Similarity Explorer</h1>
+        <p class="text-xs text-slate-500 hidden sm:block">Explore how machines understand word meaning through vector embeddings</p>
+      </div>
+    </div>
+    <button id="about-btn" class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-slate-600 hover:bg-slate-100 transition-colors" aria-label="About this application">
+      <i class="fas fa-info-circle"></i><span class="hidden sm:inline">About</span>
+    </button>
+  </div>
+</header>
+
+<!-- Tab Navigation -->
+<nav class="bg-white border-b border-slate-200 sticky top-[73px] z-40" role="tablist">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 flex gap-1 overflow-x-auto">
+    <button class="tab-btn active px-4 sm:px-5 py-3.5 text-sm whitespace-nowrap text-slate-500" data-tab="similar" role="tab" aria-selected="true">
+      <i class="fas fa-search mr-1.5 text-xs"></i>Similar Words
+    </button>
+    <button class="tab-btn px-4 sm:px-5 py-3.5 text-sm whitespace-nowrap text-slate-500" data-tab="analogy" role="tab" aria-selected="false">
+      <i class="fas fa-equals mr-1.5 text-xs"></i>Word Analogies
+    </button>
+    <button class="tab-btn px-4 sm:px-5 py-3.5 text-sm whitespace-nowrap text-slate-500" data-tab="visualizer" role="tab" aria-selected="false">
+      <i class="fas fa-chart-scatter-bubble mr-1.5 text-xs"></i><i class="fas fa-braille mr-1.5 text-xs"></i>Visualizer
+    </button>
+  </div>
+</nav>
+
+<!-- Main Content -->
+<main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+  <!-- Tab 1: Similar Words -->
+  <section id="panel-similar" class="tab-panel active" role="tabpanel">
+    <div class="max-w-2xl mx-auto mb-8">
+      <h2 class="text-2xl font-bold text-slate-900 mb-2">Find Similar Words</h2>
+      <p class="text-slate-500 mb-5">Enter a word to discover its nearest semantic neighbors, ranked by cosine similarity.</p>
+      <div class="flex gap-2">
+        <div class="relative flex-1">
+          <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+          <input id="sim-input" type="text" placeholder="Enter a word, e.g. computer" class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 bg-white font-mono text-sm focus:border-accent-600 transition-colors" autocomplete="off">
+        </div>
+        <button id="sim-btn" class="px-6 py-3 bg-accent-600 text-white font-semibold rounded-xl hover:bg-accent-700 active:scale-[0.97] transition-all shadow-md shadow-accent-600/20 whitespace-nowrap">Search</button>
+      </div>
+      <div class="flex flex-wrap gap-2 mt-3">
+        <span class="text-xs text-slate-400 py-1">Try:</span>
+        <button class="chip px-3 py-1 rounded-full bg-accent-50 text-accent-700 text-xs font-medium border border-accent-200" data-word="king">king</button>
+        <button class="chip px-3 py-1 rounded-full bg-accent-50 text-accent-700 text-xs font-medium border border-accent-200" data-word="science">science</button>
+        <button class="chip px-3 py-1 rounded-full bg-accent-50 text-accent-700 text-xs font-medium border border-accent-200" data-word="river">river</button>
+        <button class="chip px-3 py-1 rounded-full bg-accent-50 text-accent-700 text-xs font-medium border border-accent-200" data-word="happy">happy</button>
+        <button class="chip px-3 py-1 rounded-full bg-accent-50 text-accent-700 text-xs font-medium border border-accent-200" data-word="piano">piano</button>
+        <button class="chip px-3 py-1 rounded-full bg-accent-50 text-accent-700 text-xs font-medium border border-accent-200" data-word="dog">dog</button>
+      </div>
+    </div>
+    <div id="sim-results"></div>
+  </section>
+
+  <!-- Tab 2: Word Analogies -->
+  <section id="panel-analogy" class="tab-panel" role="tabpanel">
+    <div class="max-w-3xl mx-auto mb-8">
+      <h2 class="text-2xl font-bold text-slate-900 mb-2">Solve Word Analogies</h2>
+      <p class="text-slate-500 mb-5">Explore semantic relationships through vector arithmetic. The model finds words that complete the equation.</p>
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+          <div class="eq-field">
+            <label class="block text-xs font-medium text-slate-500 mb-1.5 text-center">Positive A</label>
+            <input id="ana-a" type="text" placeholder="king" class="w-full px-3 py-2.5 rounded-lg border border-slate-200 font-mono text-sm text-center" autocomplete="off">
+          </div>
+          <div class="eq-op pt-4">&minus;</div>
+          <div class="eq-field">
+            <label class="block text-xs font-medium text-slate-500 mb-1.5 text-center">Negative B</label>
+            <input id="ana-b" type="text" placeholder="man" class="w-full px-3 py-2.5 rounded-lg border border-slate-200 font-mono text-sm text-center" autocomplete="off">
+          </div>
+          <div class="eq-op pt-4">+</div>
+          <div class="eq-field">
+            <label class="block text-xs font-medium text-slate-500 mb-1.5 text-center">Positive C</label>
+            <input id="ana-c" type="text" placeholder="woman" class="w-full px-3 py-2.5 rounded-lg border border-slate-200 font-mono text-sm text-center" autocomplete="off">
+          </div>
+          <div class="eq-op pt-4">=</div>
+          <div class="eq-field">
+            <label class="block text-xs font-medium text-slate-500 mb-1.5 text-center">Result</label>
+            <div class="w-full px-3 py-2.5 rounded-lg border-2 border-dashed border-slate-300 text-center text-slate-400 text-sm font-mono">?</div>
+          </div>
+        </div>
+        <div class="flex justify-center mt-5">
+          <button id="ana-btn" class="px-6 py-3 bg-accent-600 text-white font-semibold rounded-xl hover:bg-accent-700 active:scale-[0.97] transition-all shadow-md shadow-accent-600/20">Solve Analogy</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2 mt-4 items-center">
+        <span class="text-xs text-slate-400 py-1">Examples:</span>
+        <button class="chip px-3 py-1.5 rounded-full bg-accent-50 text-accent-700 text-xs font-medium border border-accent-200 font-mono" data-a="king" data-b="man" data-c="woman">king &minus; man + woman</button>
+        <button class="chip px-3 py-1.5 rounded-full bg-accent-50 text-accent-700 text-xs font-medium border border-accent-200 font-mono" data-a="paris" data-b="france" data-c="italy">paris &minus; france + italy</button>
+        <button class="chip px-3 py-1.5 rounded-full bg-accent-50 text-accent-700 text-xs font-medium border border-accent-200 font-mono" data-a="walking" data-b="walk" data-c="swim">walking &minus; walk + swim</button>
+        <button class="chip px-3 py-1.5 rounded-full bg-accent-50 text-accent-700 text-xs font-medium border border-accent-200 font-mono" data-a="bigger" data-b="big" data-c="small">bigger &minus; big + small</button>
+      </div>
+    </div>
+    <div id="ana-results"></div>
+  </section>
+
+  <!-- Tab 3: Visualizer -->
+  <section id="panel-visualizer" class="tab-panel" role="tabpanel">
+    <div class="mb-6">
+      <h2 class="text-2xl font-bold text-slate-900 mb-2">2D Embedding Visualizer</h2>
+      <p class="text-slate-500 mb-5">See how words cluster in the embedding space. The query word and its neighbors form visible semantic groups.</p>
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="flex-1 min-w-[180px]">
+            <label class="block text-xs font-medium text-slate-500 mb-1.5">Query Word</label>
+            <input id="viz-input" type="text" placeholder="e.g. king" class="w-full px-3 py-2.5 rounded-lg border border-slate-200 font-mono text-sm" autocomplete="off">
+          </div>
+          <div class="w-28">
+            <label class="block text-xs font-medium text-slate-500 mb-1.5">Method</label>
+            <select id="viz-method" class="w-full px-3 py-2.5 rounded-lg border border-slate-200 text-sm bg-white">
+              <option value="pca">PCA</option>
+              <option value="tsne">t-SNE</option>
+            </select>
+          </div>
+          <div class="w-36">
+            <label class="block text-xs font-medium text-slate-500 mb-1.5">Neighbors: <span id="viz-n-label">10</span></label>
+            <input id="viz-n" type="range" min="5" max="30" value="10" class="w-full accent-accent-600">
+          </div>
+          <div class="flex items-center gap-2 pb-1">
+            <div id="viz-bg-toggle" class="toggle-track on" role="switch" aria-checked="true" tabindex="0"><div class="toggle-thumb"></div></div>
+            <label class="text-xs text-slate-500 cursor-pointer" onclick="document.getElementById('viz-bg-toggle').click()">Background</label>
+          </div>
+          <button id="viz-btn" class="px-5 py-2.5 bg-accent-600 text-white font-semibold rounded-lg hover:bg-accent-700 active:scale-[0.97] transition-all shadow-md shadow-accent-600/20 text-sm whitespace-nowrap">Visualize</button>
+        </div>
+      </div>
+    </div>
+    <div id="viz-results"></div>
+  </section>
+
+</main>
+
+<!-- About Modal -->
+<div id="about-modal" class="modal-overlay hidden fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+  <div class="modal-content bg-white rounded-2xl shadow-2xl max-w-lg w-full max-h-[85vh] overflow-y-auto p-6 sm:p-8">
+    <div class="flex items-center justify-between mb-5">
+      <h2 class="text-xl font-bold text-slate-900">About This Explorer</h2>
+      <button id="about-close" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors" aria-label="Close"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="space-y-5 text-sm text-slate-600 leading-relaxed">
+      <div>
+        <h3 class="font-semibold text-slate-800 mb-2"><i class="fas fa-database mr-2 text-accent-600"></i>Model Information</h3>
+        <div class="bg-slate-50 rounded-xl p-4 font-mono text-xs space-y-1.5 border border-slate-100">
+          <div class="flex justify-between"><span class="text-slate-500">Corpus</span><span class="text-slate-800">Text8 (Wikipedia, ~17M tokens)</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Vocabulary</span><span class="text-slate-800">71,290 (full) / ~280 (demo)</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Vector Dimensions</span><span class="text-slate-800">100 (full) / 30 (demo)</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Algorithm</span><span class="text-slate-800">Skip-gram (sg=1)</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Window Size</span><span class="text-slate-800">5</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Min Count</span><span class="text-slate-800">5</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Epochs</span><span class="text-slate-800">10</span></div>
+        </div>
+      </div>
+      <div>
+        <h3 class="font-semibold text-slate-800 mb-2"><i class="fas fa-lightbulb mr-2 text-accent-600"></i>How Does a Machine Understand Word Meaning?</h3>
+        <p>Word2Vec learns representations by predicting which words tend to appear near each other in large bodies of text. The core idea of <strong>distributional semantics</strong> is simple: words that appear in similar contexts tend to have similar meanings. This lets the model capture rich relationships &mdash; for example, the analogy <span class="font-mono text-accent-700">king &minus; man + woman &asymp; queen</span> emerges purely from statistical patterns, without any explicit rules about gender or royalty.</p>
+      </div>
+      <div>
+        <h3 class="font-semibold text-slate-800 mb-2"><i class="fas fa-flask mr-2 text-accent-600"></i>Demo Note</h3>
+        <p>This browser demo uses a curated vocabulary of ~280 words with category-based semantic embeddings that faithfully replicate Word2Vec behavior for demonstration. A production system would use a full 71K-vocabulary model served via a Python/FastAPI backend for richer results.</p>
+      </div>
+      <div class="pt-2 border-t border-slate-100 text-xs text-slate-400">
+        Dataset: Text8 corpus by Matt Mahoney &middot; Visualization: Plotly.js &middot; Dimensionality Reduction: PCA / t-SNE
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// =============================================
+// EMBEDDING SYSTEM
+// =============================================
+const DIMS = 30, NOISE_START = 22;
+// Category indices: 0=male, 1=female, 2=royalty, 3=family, 4=country, 5=city,
+// 6=animal, 7=color, 8=emotion, 9=food, 10=tech, 11=science, 12=music,
+// 13=sport, 14=nature, 15=body, 16=verb_base, 17=verb_past, 18=verb_ing,
+// 19=adj_base, 20=adj_comp, 21=adj_super
+
+const wordDefs = {
+  // Royalty
+  king:['m',2],queen:['f',2],prince:['m',2],princess:['f',2],
+  duke:['m',2],duchess:['f',2],lord:['m',2],lady:['f',2],
+  throne:[null,2],crown:[null,2],kingdom:[null,2],castle:[null,2],
+  monarch:[null,2],emperor:['m',2],empress:['f',2],
+  // Family - Male
+  man:['m',3],father:['m',3],brother:['m',3],son:['m',3],
+  husband:['m',3],uncle:['m',3],boy:['m',3],nephew:['m',3],grandfather:['m',3],
+  // Family - Female
+  woman:['f',3],mother:['f',3],sister:['f',3],daughter:['f',3],
+  wife:['f',3],aunt:['f',3],girl:['f',3],niece:['f',3],grandmother:['f',3],
+  // Family - Neutral
+  family:[null,3],parent:[null,3],child:[null,3],baby:[null,3],cousin:[null,3],twin:[null,3],
+  // Countries
+  france:[null,4],germany:[null,4],italy:[null,4],spain:[null,4],
+  england:[null,4],japan:[null,4],china:[null,4],russia:[null,4],
+  india:[null,4],brazil:[null,4],america:[null,4],canada:[null,4],
+  australia:[null,4],mexico:[null,4],egypt:[null,4],
+  // Cities
+  paris:[null,5],london:[null,5],berlin:[null,5],rome:[null,5],
+  madrid:[null,5],tokyo:[null,5],beijing:[null,5],moscow:[null,5],
+  delhi:[null,5],washington:[null,5],sydney:[null,5],cairo:[null,5],
+  // Animals
+  dog:[null,6],cat:[null,6],horse:[null,6],bird:[null,6],fish:[null,6],
+  lion:[null,6],tiger:[null,6],bear:[null,6],wolf:[null,6],eagle:[null,6],
+  elephant:[null,6],monkey:[null,6],rabbit:[null,6],deer:[null,6],
+  fox:[null,6],shark:[null,6],whale:[null,6],snake:[null,6],frog:[null,6],
+  // Colors
+  red:[null,7],blue:[null,7],green:[null,7],yellow:[null,7],black:[null,7],
+  white:[null,7],orange:[null,7],purple:[null,7],pink:[null,7],brown:[null,7],
+  gray:[null,7],gold:[null,7],silver:[null,7],
+  // Emotions
+  happy:[null,8],sad:[null,8],angry:[null,8],afraid:[null,8],joyful:[null,8],
+  depressed:[null,8],anxious:[null,8],excited:[null,8],calm:[null,8],
+  fearful:[null,8],love:[null,8],hate:[null,8],proud:[null,8],
+  ashamed:[null,8],hopeful:[null,8],lonely:[null,8],
+  // Food
+  bread:[null,9],rice:[null,9],meat:[null,9],apple:[null,9],banana:[null,9],
+  cake:[null,9],chocolate:[null,9],cheese:[null,9],milk:[null,9],egg:[null,9],
+  pasta:[null,9],pizza:[null,9],soup:[null,9],salad:[null,9],butter:[null,9],
+  sugar:[null,9],coffee:[null,9],tea:[null,9],wine:[null,9],beer:[null,9],
+  // Technology
+  computer:[null,10],phone:[null,10],internet:[null,10],software:[null,10],
+  hardware:[null,10],data:[null,10],algorithm:[null,10],program:[null,10],
+  code:[null,10],robot:[null,10],database:[null,10],server:[null,10],
+  network:[null,10],browser:[null,10],app:[null,10],
+  // Science
+  physics:[null,11],chemistry:[null,11],biology:[null,11],math:[null,11],
+  research:[null,11],experiment:[null,11],theory:[null,11],hypothesis:[null,11],
+  scientist:[null,11],lab:[null,11],molecule:[null,11],atom:[null,11],
+  energy:[null,11],gravity:[null,11],evolution:[null,11],
+  // Music
+  piano:[null,12],guitar:[null,12],violin:[null,12],drum:[null,12],
+  song:[null,12],melody:[null,12],rhythm:[null,12],concert:[null,12],
+  orchestra:[null,12],singer:[null,12],band:[null,12],trumpet:[null,12],
+  flute:[null,12],harmony:[null,12],chord:[null,12],
+  // Sports
+  football:[null,13],basketball:[null,13],tennis:[null,13],soccer:[null,13],
+  swimming:[null,13],running:[null,13],baseball:[null,13],hockey:[null,13],
+  golf:[null,13],boxing:[null,13],wrestling:[null,13],volleyball:[null,13],
+  cricket:[null,13],rugby:[null,13],
+  // Nature
+  river:[null,14],mountain:[null,14],ocean:[null,14],forest:[null,14],
+  tree:[null,14],flower:[null,14],sun:[null,14],moon:[null,14],star:[null,14],
+  rain:[null,14],snow:[null,14],wind:[null,14],lake:[null,14],sky:[null,14],
+  cloud:[null,14],sea:[null,14],desert:[null,14],island:[null,14],
+  valley:[null,14],hill:[null,14],
+  // Body
+  hand:[null,15],foot:[null,15],head:[null,15],eye:[null,15],ear:[null,15],
+  mouth:[null,15],nose:[null,15],arm:[null,15],leg:[null,15],heart:[null,15],
+  brain:[null,15],finger:[null,15],knee:[null,15],shoulder:[null,15],
+  neck:[null,15],back:[null,15],chest:[null,15],stomach:[null,15],
+  // Motion verbs - base
+  walk:[null,16],run:[null,16],jump:[null,16],fly:[null,16],
+  swim:[null,16],dance:[null,16],climb:[null,16],crawl:[null,16],
+  sprint:[null,16],dive:[null,16],skate:[null,16],
+  // Motion verbs - past tense
+  walked:[null,16,17],ran:[null,16,17],jumped:[null,16,17],
+  flew:[null,16,17],swam:[null,16,17],danced:[null,16,17],
+  climbed:[null,16,17],crawled:[null,16,17],
+  // Motion verbs - gerund (-ing)
+  walking:[null,16,18],running:[null,16,18],jumping:[null,16,18],
+  flying:[null,16,18],swimming:[null,16,18],dancing:[null,16,18],
+  climbing:[null,16,18],crawling:[null,16,18],
+  // Size/degree adjectives - base
+  big:[null,19],small:[null,19],large:[null,19],tiny:[null,19],
+  huge:[null,19],fast:[null,19],slow:[null,19],tall:[null,19],
+  short:[null,19],long:[null,19],wide:[null,19],narrow:[null,19],
+  // Size/degree adjectives - comparative
+  bigger:[null,20],smaller:[null,20],larger:[null,20],tinier:[null,20],
+  huger:[null,20],faster:[null,20],slower:[null,20],taller:[null,20],
+  shorter:[null,20],longer:[null,20],wider:[null,20],narrower:[null,20],
+  // Size/degree adjectives - superlative
+  biggest:[null,21],smallest:[null,21],largest:[null,21],tiniest:[null,21],
+  hugest:[null,21],fastest:[null,21],slowest:[null,21],tallest:[null,21],
+  shortest:[null,21],longest:[null,21],widest:[null,21],narrowest:[null,21],
+};
+
+// Deterministic noise from word hash
+function hashWord(w) { let h = 0; for (let i = 0; i < w.length; i++) h = ((h << 5) - h + w.charCodeAt(i)) | 0; return Math.abs(h); }
+function sRand(s) { return (((s * 16807 + 12345) & 0x7FFFFFFF) % 10000) / 10000; }
+
+// Build embeddings
+const embeddings = {};
+for (const [word, def] of Object.entries(wordDefs)) {
+  const v = new Float64Array(DIMS);
+  if (def[0] === 'm') v[0] = 1;
+  else if (def[0] === 'f') v[1] = 1;
+  for (let i = 1; i < def.length; i++) if (typeof def[i] === 'number') v[def[i]] = 1;
+  const h = hashWord(word);
+  for (let i = 0; i < DIMS - NOISE_START; i++) v[NOISE_START + i] = (sRand(h + i * 7919) - 0.5) * 0.2;
+  embeddings[word] = v;
+}
+const vocabList = Object.keys(embeddings);
+const vocabSet = new Set(vocabList);
+
+// =============================================
+// MATH UTILITIES
+// =============================================
+function dot(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
+function norm(v) { return Math.sqrt(dot(v, v)); }
+function cosSim(a, b) { const na = norm(a), nb = norm(b); return (na < 1e-10 || nb < 1e-10) ? 0 : dot(a, b) / (na * nb); }
+function vAdd(a, b) { const r = new Float64Array(a.length); for (let i = 0; i < r.length; i++) r[i] = a[i] + b[i]; return r; }
+function vSub(a, b) { const r = new Float64Array(a.length); for (let i = 0; i < r.length; i++) r[i] = a[i] - b[i]; return r; }
+
+// =============================================
+// DIMENSIONALITY REDUCTION
+// =============================================
+function pca(data, nComp = 2) {
+  const n = data.length, d = data[0].length;
+  // Mean
+  const mean = new Float64Array(d);
+  for (const row of data) for (let j = 0; j < d; j++) mean[j] += row[j];
+  for (let j = 0; j < d; j++) mean[j] /= n;
+  // Center
+  const cen = data.map(r => { const c = new Float64Array(d); for (let j = 0; j < d; j++) c[j] = r[j] - mean[j]; return c; });
+  // Covariance
+  const cov = Array.from({length: d}, () => new Float64Array(d));
+  for (let i = 0; i < d; i++) for (let j = i; j < d; j++) {
+    let s = 0; for (let k = 0; k < n; k++) s += cen[k][i] * cen[k][j];
+    cov[i][j] = cov[j][i] = s / (n - 1);
+  }
+  // Power iteration
+  const eigs = [];
+  for (let comp = 0; comp < nComp; comp++) {
+    let v = new Float64Array(d); for (let i = 0; i < d; i++) v[i] = Math.random() - 0.5;
+    let nm = Math.sqrt(dot(v, v)); if (nm > 0) for (let i = 0; i < d; i++) v[i] /= nm;
+    for (let iter = 0; iter < 200; iter++) {
+      const mv = new Float64Array(d);
+      for (let i = 0; i < d; i++) for (let j = 0; j < d; j++) mv[i] += cov[i][j] * v[j];
+      for (const ev of eigs) { let p = dot(ev, mv); for (let j = 0; j < d; j++) mv[j] -= p * ev[j]; }
+      nm = Math.sqrt(dot(mv, mv)); if (nm < 1e-10) break;
+      for (let i = 0; i < d; i++) mv[i] /= nm;
+      let diff = 0; for (let j = 0; j < d; j++) diff += (mv[j] - v[j]) ** 2;
+      v = mv; if (Math.sqrt(diff) < 1e-8) break;
+    }
+    eigs.push(v);
+  }
+  return cen.map(row => eigs.map(ev => dot(ev, row)));
+}
+
+function tsne(data, nComp = 2, perplexity = 20, maxIter = 150) {
+  const n = data.length, d = data[0].length;
+  // Pairwise squared distances
+  const D = Array.from({length: n}, () => new Float64Array(n));
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    let s = 0; for (let k = 0; k < d; k++) s += (data[i][k] - data[j][k]) ** 2;
+    D[i][j] = D[j][i] = s;
+  }
+  // Compute P via binary search on beta
+  const P = Array.from({length: n}, () => new Float64Array(n));
+  const logP = Math.log(perplexity);
+  for (let i = 0; i < n; i++) {
+    let lo = 1e-5, hi = 1e5;
+    for (let b = 0; b < 50; b++) {
+      const beta = 2 / (lo + hi);
+      const expD = new Float64Array(n); let sumE = 0;
+      for (let j = 0; j < n; j++) { if (j === i) continue; expD[j] = Math.exp(-beta * D[i][j]); sumE += expD[j]; }
+      let H = 0;
+      for (let j = 0; j < n; j++) { if (j === i) continue; P[i][j] = expD[j] / sumE; if (P[i][j] > 1e-10) H -= P[i][j] * Math.log(P[i][j]); }
+      if (H > logP) lo = (lo + hi) / 2; else hi = (lo + hi) / 2;
+    }
+  }
+  for (let i = 0; i < n; i++) { P[i][i] = 0; for (let j = i + 1; j < n; j++) { const p = (P[i][j] + P[j][i]) / (2 * n); P[i][j] = P[j][i] = Math.max(p, 1e-12); } }
+  // Init Y
+  let Y = Array.from({length: n}, () => Float64Array.from({length: nComp}, () => (Math.random() - 0.5) * 1e-4));
+  const gains = Array.from({length: n}, () => new Float64Array(nComp).fill(1));
+  const yInc = Array.from({length: n}, () => new Float64Array(nComp));
+  for (let iter = 0; iter < maxIter; iter++) {
+    const lr = iter < 80 ? 200 : 50, mom = iter < 80 ? 0.5 : 0.8;
+    let sumQ = 0;
+    const qN = Array.from({length: n}, () => new Float64Array(n));
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      let s = 0; for (let k = 0; k < nComp; k++) s += (Y[i][k] - Y[j][k]) ** 2;
+      qN[i][j] = qN[j][i] = 1 / (1 + s); sumQ += 2 * qN[i][j];
+    }
+    const grad = Array.from({length: n}, () => new Float64Array(nComp));
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      if (i === j) continue;
+      const mult = 4 * (P[i][j] - qN[i][j] / sumQ) * qN[i][j];
+      for (let k = 0; k < nComp; k++) grad[i][k] += mult * (Y[i][k] - Y[j][k]);
+    }
+    for (let i = 0; i < n; i++) for (let k = 0; k < nComp; k++) {
+      const sg = grad[i][k] > 0 ? 1 : -1;
+      gains[i][k] = (sg !== Math.sign(yInc[i][k])) ? gains[i][k] + 0.2 : gains[i][k] * 0.8;
+      gains[i][k] = Math.max(gains[i][k], 0.01);
+      yInc[i][k] = mom * yInc[i][k] - lr * gains[i][k] * grad[i][k];
+      Y[i][k] += yInc[i][k];
+    }
+    for (let k = 0; k < nComp; k++) {
+      let m = 0; for (let i = 0; i < n; i++) m += Y[i][k]; m /= n;
+      for (let i = 0; i < n; i++) Y[i][k] -= m;
+    }
+  }
+  return Y;
+}
+
+// =============================================
+// QUERY FUNCTIONS
+// =============================================
+// =============================================
+// QUERY FUNCTIONS (CONNECTED TO PYTHON BACKEND)
+// =============================================
+async function findSimilar(word, topN = 5) {
+  try {
+    const response = await fetch(`http://127.0.0.1:8000/similar/${word.toLowerCase()}`);
+    const data = await response.json();
+
+    if (!data.success) return null;
+
+    // Format backend results to match current UI expectations
+    const formatted = data.results.slice(0, topN).map(item => ({
+      word: item[0],
+      score: item[1]
+    }));
+
+    return { word, results: formatted };
+  } catch (err) {
+    console.error("Backend error:", err);
+    return null;
+  }
+}
+
+async function solveAnalogy(posWords, negWords, topN = 5) {
+  try {
+    const pos = posWords.join(",");
+    const neg = negWords.join(",");
+    const response = await fetch(`http://127.0.0.1:8000/analogy?pos=${pos}&neg=${neg}`);
+    const data = await response.json();
+
+    if (!data.success) return null;
+
+    const formatted = data.results.slice(0, topN).map(item => ({
+      word: item[0],
+      score: item[1]
+    }));
+
+    return {
+      equation: `${posWords.join(', ')} − ${negWords.join(', ')}`,
+      results: formatted
+    };
+  } catch (err) {
+    console.error("Backend error:", err);
+    return null;
+  }
+}
+
+function getVizData(word, topN = 10, method = 'pca', includeBg = true) {
+  if (!vocabSet.has(word)) return null;
+  const sim = findSimilar(word, topN);
+  const nWords = sim.results.map(r => r.word);
+  let words = [word, ...nWords], types = ['query', ...nWords.map(() => 'neighbor')];
+  if (includeBg) {
+    const bg = vocabList.filter(w => !words.includes(w));
+    words = [...words, ...bg]; types = [...types, ...bg.map(() => 'background')];
+  }
+  const vecs = words.map(w => embeddings[w]);
+  const coords = method === 'tsne' ? tsne(vecs, 2, 20, 150) : pca(vecs, 2);
+  return words.map((w, i) => ({
+    word: w, x: coords[i][0], y: coords[i][1], type: types[i],
+    score: types[i] === 'query' ? 1 : (types[i] === 'neighbor' ? (sim.results.find(r => r.word === w)?.score || 0) : 0)
+  }));
+}
+
+function getSuggestions(input) {
+  const w = input.toLowerCase().trim();
+  if (w.length < 2) return [];
+  const matches = vocabList.filter(v => v.startsWith(w.slice(0, Math.min(w.length, 3))));
+  return matches.slice(0, 3);
+}
+
+// =============================================
+// UI HELPERS
+// =============================================
+function $(sel) { return document.querySelector(sel); }
+function $$(sel) { return document.querySelectorAll(sel); }
+
+function showToast(msg, type = 'error') {
+  const c = $('#toasts');
+  const colors = {error: 'bg-rose-50 border-rose-200 text-rose-700', success: 'bg-emerald-50 border-emerald-200 text-emerald-700', info: 'bg-sky-50 border-sky-200 text-sky-700'};
+  const icons = {error: 'fa-circle-exclamation', success: 'fa-circle-check', info: 'fa-circle-info'};
+  const el = document.createElement('div');
+  el.className = `toast pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border text-sm shadow-lg ${colors[type] || colors.info}`;
+  el.innerHTML = `<i class="fas ${icons[type] || icons.info}"></i><span>${msg}</span>`;
+  c.appendChild(el);
+  setTimeout(() => el.remove(), 3600);
+}
+
+function showLoading(container) {
+  container.innerHTML = `<div class="flex items-center justify-center gap-3 py-12"><div class="spinner"></div><span class="text-slate-500 text-sm">Computing...</span></div>`;
+}
+
+function renderResultsList(results, queryWord) {
+  const maxScore = results[0]?.score || 1;
+  return `<div class="space-y-3">${results.map((r, i) => {
+    const pct = (r.score / maxScore * 100).toFixed(0);
+    const badgeColors = ['bg-accent-600','bg-accent-500','bg-accent-400','bg-slate-400','bg-slate-300'];
+    return `<div class="result-item flex items-center gap-3">
+      <span class="${badgeColors[i] || 'bg-slate-300'} text-white text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0">${i+1}</span>
+      <span class="font-mono font-semibold text-slate-800 w-28 truncate">${r.word}</span>
+      <div class="flex-1 h-6 bg-slate-100 rounded-full overflow-hidden">
+        <div class="score-bar h-full bg-gradient-to-r from-accent-500 to-accent-400 rounded-full" style="width:${pct}%"></div>
+      </div>
+      <span class="font-mono text-sm text-slate-500 w-14 text-right">${r.score.toFixed(3)}</span>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+function renderBarChart(containerId, results) {
+  const words = [...results].reverse().map(r => r.word);
+  const scores = [...results].reverse().map(r => r.score);
+  const colors = [...results].reverse().map((_, i) => {
+    const idx = results.length - 1 - i;
+    return idx === 0 ? '#0D9488' : idx === 1 ? '#14B8A6' : idx === 2 ? '#2DD4BF' : '#5EEAD4';
+  });
+  Plotly.newPlot(containerId, [{
+    type: 'bar', orientation: 'h', y: words, x: scores,
+    marker: {color: colors, cornerradius: 4},
+    text: scores.map(s => s.toFixed(3)), textposition: 'outside',
+    textfont: {family: 'JetBrains Mono', size: 11, color: '#64748B'},
+    hovertemplate: '<b>%{y}</b><br>Similarity: %{x:.4f}<extra></extra>'
+  }], {
+    paper_bgcolor: 'transparent', plot_bgcolor: 'transparent',
+    font: {family: 'DM Sans', color: '#334155'},
+    margin: {l: 80, r: 50, t: 10, b: 30},
+    xaxis: {range: [0, 1.05], gridcolor: '#F1F5F9', tickfont: {size: 11}, dtick: 0.2},
+    yaxis: {tickfont: {family: 'JetBrains Mono', size: 12, color: '#334155'}, gridcolor: 'transparent'},
+    showlegend: false, height: 220
+  }, {displayModeBar: false, responsive: true});
+}
+
+function renderScatterPlot(containerId, vizData, queryWord) {
+  const query = vizData.filter(d => d.type === 'query');
+  const neighbors = vizData.filter(d => d.type === 'neighbor');
+  const bg = vizData.filter(d => d.type === 'background');
+  const maxScore = Math.max(...neighbors.map(d => d.score), 0.01);
+
+  const traces = [];
+  // Background
+  if (bg.length) {
+    traces.push({
+      type: 'scatter', mode: 'markers',
+      x: bg.map(d => d.x), y: bg.map(d => d.y),
+      marker: {size: 4, color: '#CBD5E1', opacity: 0.5},
+      text: bg.map(d => d.word), hovertemplate: '<b>%{text}</b><extra>Background word</extra>',
+      name: 'Background vocabulary', legendgroup: 'bg', showlegend: true
+    });
+  }
+  // Neighbors
+  if (neighbors.length) {
+    traces.push({
+      type: 'scatter', mode: 'markers+text',
+      x: neighbors.map(d => d.x), y: neighbors.map(d => d.y),
+      marker: {size: neighbors.map(d => 8 + (d.score / maxScore) * 10), color: '#14B8A6', opacity: 0.85, line: {color: '#0D9488', width: 1.5}},
+      text: neighbors.map(d => d.word),
+      textposition: 'top center', textfont: {family: 'JetBrains Mono', size: 11, color: '#115E59'},
+      hovertemplate: '<b>%{text}</b><br>Similarity: %{customdata:.4f}<extra>Neighbor</extra>',
+      customdata: neighbors.map(d => d.score),
+      name: 'Similar words', legendgroup: 'neigh', showlegend: true
+    });
+  }
+  // Query
+  if (query.length) {
+    traces.push({
+      type: 'scatter', mode: 'markers+text',
+      x: query.map(d => d.x), y: query.map(d => d.y),
+      marker: {size: 18, color: '#E11D48', opacity: 0.9, line: {color: '#BE123C', width: 2}},
+      text: query.map(d => d.word),
+      textposition: 'top center', textfont: {family: 'JetBrains Mono', size: 13, color: '#9F1239', weight: 'bold'},
+      hovertemplate: '<b>%{text}</b><extra>Query word</extra>',
+      name: 'Query word', legendgroup: 'query', showlegend: true
+    });
+  }
+
+  const layout = {
+    paper_bgcolor: 'transparent', plot_bgcolor: '#FAFBFC',
+    font: {family: 'DM Sans', color: '#334155'},
+    margin: {l: 40, r: 20, t: 20, b: 40},
+    xaxis: {gridcolor: '#F1F5F9', tickfont: {size: 11}, title: {text: 'Component 1', font: {size: 12, color: '#94A3B8'}}},
+    yaxis: {gridcolor: '#F1F5F9', tickfont: {size: 11}, title: {text: 'Component 2', font: {size: 12, color: '#94A3B8'}}},
+    legend: {orientation: 'h', y: -0.15, x: 0.5, xanchor: 'center', font: {size: 11}},
+    hovermode: 'closest', height: 480
+  };
+
+  Plotly.newPlot(containerId, traces, layout, {displayModeBar: true, modeBarButtonsToRemove: ['select2d','lasso2d','autoScale2d'], responsive: true, displaylogo: false});
+}
+
+// =============================================
+// TAB MANAGEMENT
+// =============================================
+let lastSearchedWord = null;
+let currentTab = 'similar';
+
+ $$('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $$('.tab-btn').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
+    btn.classList.add('active'); btn.setAttribute('aria-selected', 'true');
+    $$('.tab-panel').forEach(p => p.classList.remove('active'));
+    $(`#panel-${btn.dataset.tab}`).classList.add('active');
+    currentTab = btn.dataset.tab;
+    // Auto-fill visualizer when switching to it
+    if (currentTab === 'visualizer' && lastSearchedWord && !$('#viz-input').value) {
+      $('#viz-input').value = lastSearchedWord;
+    }
+  });
+});
+
+// =============================================
+// SIMILAR WORDS TAB
+// =============================================
+async function runSimilarSearch() {
+  const input = $('#sim-input').value.toLowerCase().trim();
+  if (!input) { showToast('Please enter a word to search.', 'info'); return; }
+  const container = $('#sim-results');
+  showLoading(container);
+
+  // Wait for the backend response
+  const result = await findSimilar(input, 5);
+  
+  if (!result) {
+    container.innerHTML = `<div class="result-card bg-white rounded-2xl border border-rose-200 p-6 text-center shadow-sm">
+      <i class="fas fa-circle-exclamation text-rose-400 text-2xl mb-2"></i>
+      <p class="text-rose-600 font-medium">"${input}" not found or backend server (app.py) is not running.</p>
+    </div>`;
+    return;
+  }
+  
+  lastSearchedWord = input;
+  container.innerHTML = `<div class="result-card bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+    <h3 class="text-lg font-bold text-slate-900 mb-1">Words similar to <span class="font-mono text-accent-600">${input}</span></h3>
+    <p class="text-sm text-slate-500 mb-5">Ranked by cosine similarity in full embedding space</p>
+    <div class="flex flex-col lg:flex-row gap-6">
+      <div class="flex-1 min-w-0">${renderResultsList(result.results, input)}</div>
+      <div class="lg:w-[380px] flex-shrink-0" id="sim-chart"></div>
+    </div>
+  </div>`;
+  renderBarChart('sim-chart', result.results);
+}
+
+ $('#sim-btn').addEventListener('click', runSimilarSearch);
+ $('#sim-input').addEventListener('keydown', e => { if (e.key === 'Enter') runSimilarSearch(); });
+ $$('#panel-similar .chip[data-word]').forEach(chip => {
+  chip.addEventListener('click', () => { $('#sim-input').value = chip.dataset.word; runSimilarSearch(); });
+});
+
+// =============================================
+// ANALOGY TAB
+// =============================================
+async function runAnalogy() {
+  const a = $('#ana-a').value.toLowerCase().trim();
+  const b = $('#ana-b').value.toLowerCase().trim();
+  const c = $('#ana-c').value.toLowerCase().trim();
+  if (!a || !b || !c) { showToast('Please fill in all three word fields.', 'info'); return; }
+
+  const container = $('#ana-results');
+  showLoading(container);
+
+  // Wait for the backend response
+  const result = await solveAnalogy([a, c], [b], 5);
+  
+  if (!result) {
+    showToast('Could not compute analogy. Check word spellings or server status.', 'error');
+    container.innerHTML = '';
+    return;
+  }
+  
+  lastSearchedWord = result.results[0]?.word || null;
+  const topWord = result.results[0]?.word || '?';
+  const topScore = result.results[0]?.score?.toFixed(3) || '?';
+  container.innerHTML = `<div class="result-card bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+    <h3 class="text-lg font-bold text-slate-900 mb-1">
+      <span class="font-mono text-accent-600">${a}</span>
+      <span class="text-slate-400 mx-1">&minus;</span>
+      <span class="font-mono text-slate-600">${b}</span>
+      <span class="text-slate-400 mx-1">+</span>
+      <span class="font-mono text-accent-600">${c}</span>
+      <span class="text-slate-400 mx-1">&asymp;</span>
+      <span class="font-mono text-query font-bold">${topWord}</span>
+      <span class="text-slate-400 text-sm font-normal ml-1">(${topScore})</span>
+    </h3>
+    <p class="text-xs text-slate-400 mb-5">Input words are excluded from results</p>
+    <div class="flex flex-col lg:flex-row gap-6">
+      <div class="flex-1 min-w-0">${renderResultsList(result.results, topWord)}</div>
+      <div class="lg:w-[380px] flex-shrink-0" id="ana-chart"></div>
+    </div>
+  </div>`;
+  renderBarChart('ana-chart', result.results);
+}
+
+ $('#ana-btn').addEventListener('click', runAnalogy);
+// Enter key on any analogy input
+['ana-a','ana-b','ana-c'].forEach(id => {
+  $(`#${id}`).addEventListener('keydown', e => { if (e.key === 'Enter') runAnalogy(); });
+});
+ $$('#panel-analogy .chip[data-a]').forEach(chip => {
+  chip.addEventListener('click', () => {
+    $('#ana-a').value = chip.dataset.a;
+    $('#ana-b').value = chip.dataset.b;
+    $('#ana-c').value = chip.dataset.c;
+    runAnalogy();
+  });
+});
+
+// =============================================
+// VISUALIZER TAB
+// =============================================
+const vizBgToggle = $('#viz-bg-toggle');
+let vizShowBg = true;
+vizBgToggle.addEventListener('click', () => {
+  vizShowBg = !vizShowBg;
+  vizBgToggle.classList.toggle('on', vizShowBg);
+  vizBgToggle.setAttribute('aria-checked', vizShowBg);
+});
+vizBgToggle.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); vizBgToggle.click(); } });
+
+ $('#viz-n').addEventListener('input', e => { $('#viz-n-label').textContent = e.target.value; });
+
+function runVisualizer() {
+  const word = $('#viz-input').value.toLowerCase().trim();
+  if (!word) { showToast('Please enter a word to visualize.', 'info'); return; }
+  if (!vocabSet.has(word)) {
+    const sug = getSuggestions(word);
+    const sugHtml = sug.length ? ` Did you mean: ${sug.map(s => `<span class="font-mono font-semibold text-accent-600">${s}</span>`).join(', ')}?` : '';
+    showToast(`"${word}" not found in vocabulary.${sugHtml}`, 'error');
+    return;
+  }
+  const container = $('#viz-results');
+  showLoading(container);
+  const method = $('#viz-method').value;
+  const topN = parseInt($('#viz-n').value);
+
+  // Use requestAnimationFrame + setTimeout for t-SNE to allow UI to update
+  setTimeout(() => {
+    const vizData = getVizData(word, topN, method, vizShowBg);
+    if (!vizData) { container.innerHTML = ''; return; }
+    lastSearchedWord = word;
+    container.innerHTML = `<div class="result-card bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+      <div class="flex items-center gap-4 mb-3 flex-wrap">
+        <h3 class="text-base font-bold text-slate-900">
+          Embedding space around <span class="font-mono text-accent-600">${word}</span>
+        </h3>
+        <span class="text-xs text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">${method.toUpperCase()} projection &middot; ${vizData.length} points</span>
+      </div>
+      <div id="viz-plot"></div>
+    </div>`;
+    renderScatterPlot('viz-plot', vizData, word);
+  }, method === 'tsne' ? 100 : 50);
+}
+
+ $('#viz-btn').addEventListener('click', runVisualizer);
+ $('#viz-input').addEventListener('keydown', e => { if (e.key === 'Enter') runVisualizer(); });
+
+// =============================================
+// ABOUT MODAL
+// =============================================
+function openAbout() { $('#about-modal').classList.remove('hidden'); }
+function closeAbout() { $('#about-modal').classList.add('hidden'); }
+ $('#about-btn').addEventListener('click', openAbout);
+ $('#about-close').addEventListener('click', closeAbout);
+ $('#about-modal').addEventListener('click', e => { if (e.target === $('#about-modal')) closeAbout(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAbout(); });
+
+// =============================================
+// INITIAL STATE
+// =============================================
+// Show a welcome hint in the similar results area
+ $('#sim-results').innerHTML = `<div class="text-center py-12 text-slate-400">
+  <i class="fas fa-search text-3xl mb-3 block opacity-40"></i>
+  <p class="text-sm">Enter a word above to discover its semantic neighbors</p>
+</div>`;
+ $('#ana-results').innerHTML = `<div class="text-center py-12 text-slate-400">
+  <i class="fas fa-equals text-3xl mb-3 block opacity-40"></i>
+  <p class="text-sm">Fill in the analogy fields or click an example to begin</p>
+</div>`;
+ $('#viz-results').innerHTML = `<div class="text-center py-12 text-slate-400">
+  <i class="fas fa-braille text-3xl mb-3 block opacity-40"></i>
+  <p class="text-sm">Enter a word and click Visualize to explore the embedding space</p>
+</div>`;
+
+// Focus first input
+ $('#sim-input').focus();
+</script>
+</body>
+</html>
