@@ -13,8 +13,8 @@ app.add_middleware(
 )
 
 print("Loading pre-trained GloVe word embedding model into memory...")
-# Downloads and loads pre-trained GloVe model (~128MB download on first run)
-model = api.load("glove-wiki-gigaword-100") 
+# Downloads and loads pre-trained GloVe model (~66MB download on first run)
+model = api.load("glove-wiki-gigaword-50") 
 print("GloVe Model Loaded Successfully!")
 
 @app.get("/similar/{word}")
