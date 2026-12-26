@@ -515,7 +515,7 @@ function tsne(data, nComp = 2, perplexity = 20, maxIter = 150) {
 // =============================================
 async function findSimilar(word, topN = 5) {
   try {
-    const response = await fetch(`http://127.0.0.1:8000/similar/${word.toLowerCase()}`);
+    const response = await fetch(`https://wordsemanticexplorer.onrender.com/similar/${word.toLowerCase()}`);
     const data = await response.json();
 
     if (!data.success) return null;
@@ -537,7 +537,7 @@ async function solveAnalogy(posWords, negWords, topN = 5) {
   try {
     const pos = posWords.join(",");
     const neg = negWords.join(",");
-    const response = await fetch(`http://127.0.0.1:8000/analogy?pos=${pos}&neg=${neg}`);
+    const response = await fetch(`https://wordsemanticexplorer.onrender.com/analogy?pos=${pos}&neg=${neg}`);
     const data = await response.json();
 
     if (!data.success) return null;
