@@ -12,10 +12,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-print("Loading full Word2Vec model into memory...")
-# Downloads and loads pre-trained model (~128MB download on first run)
+print("Loading pre-trained GloVe word embedding model into memory...")
+# Downloads and loads pre-trained GloVe model (~128MB download on first run)
 model = api.load("glove-wiki-gigaword-100") 
-print("Model Loaded Successfully!")
+print("GloVe Model Loaded Successfully!")
 
 @app.get("/similar/{word}")
 def get_similar(word: str):
